@@ -1,14 +1,17 @@
 import pygame
 import pymunk
-from math import sqrt
-from ball import Ball
+from random import randrange
+from math import sqrt, inf
+from ball import WhiteBall, RedBall, Hole
 from guard import Guard
+from constants import *
+
+SPACE_DAMPING = 1
+CONCURRENT_ATTEMPTS = 2
 
 FPS = 30
 HOLES_OFFSET = 40
-HOLES_RADIUS = 20
 GUARD_WIDTH = 10
-BALL_RADIUS = 12
 
 class Game():
   def __init__(self, width, height):
@@ -21,18 +24,34 @@ class Game():
 
     #Pymunk
     self.space = pymunk.Space()
+    self.space.damping = SPACE_DAMPING
 
+    self.whiteBalls = []
+    self.redBalls = []
+    for i in range(CONCURRENT_ATTEMPTS):
+      # Create the white balls
+      id = i + BALLS_IDS_OFFSET
+      catgs = INIT_MASK << (i + 1)
+      whiteBall = WhiteBall(self.space, self.screen, (200 + ((i + 1) % 4)*50, 200), id, catgs)
+      self.whiteBalls.append(whiteBall)
+      self.space.on_collision(id, HOLES_ID, begin=whiteBall.wasPocketed)
+      self.space.on_collision(id, GUARDS_ID, begin=whiteBall.hitGuard)
+
+      # Create the red balls
+      id += CONCURRENT_ATTEMPTS
+      redBall = RedBall(self.space, self.screen, (200 + i*50, 400), id, catgs)
+      self.redBalls.append(redBall)
+      self.space.on_collision(id, HOLES_ID, begin=redBall.wasPocketed)
+      self.space.on_collision(id, GUARDS_ID, begin=redBall.hitGuard)
+      redBall.setPartner(whiteBall)
+      whiteBall.setPartner(redBall)
+
+    self.guards = [Guard(self.space, self.screen, coords) for coords in self.getGuardsCoords()]
+    self.holes = [Hole(self.space, self.screen, coords) for coords in self.getHolesCoords()]
 
   def run(self):
 
     background = self.getBackground(self.size)
-
-    whiteBall = Ball(self.space, self.screen, (400,200), BALL_RADIUS)
-    # whiteBall.body.velocity = (200, 150)
-
-    guards = []
-    for guard in self.getGuardsCoords():
-      guards.append(Guard(self.space, self.screen, guard))
 
     while self.running:
       self.screen.blit(background)
@@ -41,9 +60,10 @@ class Game():
           self.running = False
           break
 
-      whiteBall.draw()
-      [g.draw() for g in guards]
-
+      [whiteBall.draw() for whiteBall in self.whiteBalls]
+      [redBall.draw() for redBall in self.redBalls]
+      # [g.draw() for g in self.guards]
+      # [h.draw() for h in self.holes]
 
       pygame.display.flip()
       self.space.step(1 / FPS)
@@ -62,7 +82,7 @@ class Game():
     )
     
     for c in self.getHolesCoords():
-      pygame.draw.circle(background, (255,255,255), c, HOLES_RADIUS+5)
+      pygame.draw.circle(background, WHITE, c, HOLES_RADIUS+5)
 
     x = HOLES_OFFSET - HOLES_RADIUS/sqrt(2)
     pygame.draw.rect(
@@ -71,11 +91,11 @@ class Game():
     )
 
     for c in self.getHolesCoords():
-      pygame.draw.circle(background, (0,0,0), c, HOLES_RADIUS)
-      pygame.draw.circle(background, (50,50,50), c, 2)
+      pygame.draw.circle(background, BLACK, c, HOLES_RADIUS)
+      pygame.draw.circle(background, DARK_GREY, c, 2)
 
-    # for guard in self.getGuardsCoords():
-    #   pygame.draw.polygon(background, (0,255,0), guard)
+    for guard in self.getGuardsCoords():
+      pygame.draw.polygon(background, GREEN, guard)
 
     return background
 
@@ -111,3 +131,5 @@ class Game():
 
   def reflectHorizontal(self, poly, y):
     return [(a, 2*y - b) for (a,b) in poly]
+
+  
