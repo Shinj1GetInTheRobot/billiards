@@ -1,8 +1,6 @@
 import pymunk
 
-GUARDS_ID = 0
-HOLES_ID = 1
-BALLS_IDS_OFFSET = 2
+HOLES_ID = 0
 
 INIT_MASK = 0b1
 ALL_MASKS = pymunk.ShapeFilter.ALL_MASKS()

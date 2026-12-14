@@ -13,13 +13,13 @@ ELASTICITY = 1
 # Construct this wil with Poly, as a list of 4 coordinates in that order
 class Guard():
 
-  def __init__(self, space, screen, poly, rad=1, elasticity=ELASTICITY):
+  def __init__(self, space, screen, poly, id, rad=1, elasticity=ELASTICITY):
     self.bodies = [pymunk.Body(body_type=pymunk.Body.STATIC) for i in range(3)]
-    
+    self.id = id
     self.shapes = [pymunk.Segment(self.bodies[i], poly[i], poly[i+1], rad) for i in range(3)]
     for i in range(3):
+      self.shapes[i].collision_type = id
       self.shapes[i].elasticity = elasticity
-      self.shapes[i].filter = pymunk.ShapeFilter(categories=INIT_MASK, mask=ALL_MASKS ^ INIT_MASK)
     self.space = space
     self.space.add(*self.bodies, *self.shapes)
     self.screen = screen
