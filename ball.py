@@ -4,169 +4,115 @@ from math import inf, cos, sin
 from constants import *
 
 MAX_WHITE_GUARD_REBOUNDS = 2
-MAX_WHITE_RED_REBOUNDS = 1
-MAX_RED_GUARD_REBOUNDS = 0
 
-MAX_TIMEOUT_HIT_RED = 100
-MAX_TIMEOUT = 500
 
-MIN_RED_VELOCITY = 5
-
-class Ball():
-  def __init__(self, space, screen, center, rad, body_type, col):
-    self.bodyType = body_type
-    self.center = center
-    self.rad = rad
-    self.space = space
-    self.screen = screen
-    self.col = col
-    self.resetBall()
-  
-  def resetBall(self):
-    self.body = pymunk.Body(body_type=self.bodyType)
-    self.body.position = self.center
+class Hole():
+  def __init__(self, space, pos):
+    self.pos = pos
+    self.rad = HOLES_RADIUS
+    self.col = DARK_GREY
+    self.body = pymunk.Body(body_type=pymunk.Body.STATIC)
+    self.body.position = self.pos
     self.shape = pymunk.Circle(self.body, self.rad)
-    self.space.add(self.body, self.shape)
+    self.shape.collision_type = HOLES_ID
+    space.add(self.body, self.shape)
+
+
+class DynamicBall():
+  def __init__(self, space, pos, velPolar, id, col):
+    self.id = id
+    self.pos = pos
+    self.rad = BALL_RADIUS
+    self.col = col
+    self.reset(velPolar, space)
+    
+  def reset(self, velPolar, space):
+    self.body = pymunk.Body(body_type=pymunk.Body.DYNAMIC)
+    self.body.position = self.pos
+    self.body.velocity = (velPolar[0]*cos(velPolar[1]), velPolar[0]*sin(velPolar[1]))
+    self.shape = pymunk.Circle(self.body, self.rad)
+    self.shape.collision_type = self.id
+    self.shape.density = DENSITY
+    self.shape.elasticity = ELASTICITY
+    space.add(self.body, self.shape)
     self.alive = True
 
-  def draw(self):
-    if self.alive:
-      pygame.draw.circle(self.screen, self.col, self.body.position, self.shape.radius)
+class BallPair():
+  def __init__(self, space, screen, maxTimeAlive, wPos, wID, wVelPolar, rPos, rID):
+    self.space = space
+    self.screen = screen
+    self.whiteVelPolar = wVelPolar
+    self.maxTimeAlive = maxTimeAlive
+    self.red = DynamicBall(space, rPos, (0,0), rID, RED)
+    self.white = DynamicBall(space, wPos, wVelPolar, wID, WHITE)
+    self.resetStats()
 
-class Hole(Ball):
-  def __init__(self, space, screen, center):
-    super().__init__(space, screen, center, HOLES_RADIUS, pymunk.Body.STATIC, DARK_GREY)
-    self.shape.collision_type = HOLES_ID
-
-
-class DynamicBall(Ball):
-  def __init__(self, space, screen, center, id, col, elasticity, density):
-    super().__init__(space, screen, center, BALL_RADIUS, pymunk.Body.DYNAMIC, col)
-    self.id = id
-    self.elasticity = elasticity
-    self.density = density
-    self.resetDBStats()
-    
-  def resetDB(self):
-    super().resetBall()
-    self.resetDBStats()
-
-  def resetDBStats(self):
-    self.shape.collision_type = self.id
-    self.shape.density = self.density
-    self.shape.elasticity = self.elasticity
-    self.guardRebounds = 0
-
-  def setPartner(self, partnerBall):
-    self.par = partnerBall
-
-  def removeSafely(self, space, shape):
-    # print("removing shape")
-    if shape in space.shapes:
-      space.remove(shape.body, shape)
-
-  def die(self):
-    self.alive = False
-    self.space.add_post_step_callback(self.removeSafely, self.shape)
-
-
-class RedBall(DynamicBall):
-  def __init__(self, space, screen, center, id, elasticity=ELASTICITY, density=DENSITY):
-    super().__init__(space, screen, center, id, RED, elasticity, density)
-
-  def killIfTooSlow(self):
-    if self.par.redRebounds > 0 and self.body.velocity.length < MIN_RED_VELOCITY:
-      super().die()
-
-  def reset(self):
-    super().resetDB()
-
-  def wasPocketed(self, arbiter, space, data):
-    # print("red was pocketed")
-    self.par.score = -inf
-    super().die()
-    arbiter.process_collision = False
-    return False
-    
-  def hitGuard(self, arbiter, space, data):
-    # print("red hit guard")
-    self.guardRebounds += 1
-    if self.guardRebounds > MAX_RED_GUARD_REBOUNDS:
-      self.par.die()
-      return False
-    return True
-    
-
-
-class WhiteBall(DynamicBall):
-  def __init__(self, space, screen, center, velocityPolar, id, elasticity=ELASTICITY, density=DENSITY):
-    super().__init__(space, screen, center, id, WHITE, elasticity, density)
-    self.resetWBStats(velocityPolar)
-
-  def reset(self, newVelocityPolar):
-    super().resetDB()
-    self.resetWBStats(newVelocityPolar)
-
-  def resetWBStats(self, newVelocityPolar):
-    self.gSeq = []
-    self.redRebounds = 0
-    self.velocityPolar = newVelocityPolar
-    self.body.velocity = (cos(newVelocityPolar[1]) * newVelocityPolar[0], sin(newVelocityPolar[1]) * newVelocityPolar[0])
-    self.score = inf
+  def resetStats(self):
+    self.isLive = True
     self.timeAlive = 0
-    
-  def updateScore(self, holesCoords):
-    whitePos = self.body.position
-    redPos = self.par.body.position
+    self.whiteGSeq = []
+    self.minDistWR = inf
+    self.minDistRH = inf
+    self.wasFoul = False
 
-    # Has not hit red yet
-    if self.redRebounds == 0:  
-      self.score = min(self.score, whitePos.get_distance(redPos))
-      return
+  def reset(self, newVelPolar, newMaxTimeAlive):
+    self.whiteVelPolar = newVelPolar
+    self.maxTimeAlive = newMaxTimeAlive
+    self.red.reset((0,0), self.space)
+    self.white.reset(self.whiteVelPolar, self.space)
+    self.resetStats()
 
-    # Has hit red!
-    self.score = min(self.score, *([-1/redPos.get_distance(coords) for coords in holesCoords]))
+  def getDistWR(self):
+    return self.white.body.position.get_distance(self.red.body.position)
 
-  def killIfExpired(self):
-    self.timeAlive += 1
-    if (self.redRebounds == 0 and self.timeAlive > MAX_TIMEOUT_HIT_RED) or self.timeAlive > MAX_TIMEOUT:
+  def getDistRH(self, holesCoords):
+    return min([self.red.body.position.get_distance(coords) for coords in holesCoords])
+
+  def update(self, holesCoords):
+    if self.minDistWR != 0:
+      self.minDistWR = min(self.minDistWR, self.getDistWR())
+    elif self.minDistRH != 0:
+      self.minDistRH = min(self.minDistRH, self.getDistRH(holesCoords))
+
+    if self.timeAlive > self.maxTimeAlive:
       self.die()
-      
-    
-  def wasPocketed(self, arbiter, space, data):
-    # print("white was pocketed")
-    self.score = inf
-    self.die()
-    arbiter.process_collision = False
-    return False
-    
-  def hitGuard(self, arbiter, space, data):
-    # print("white hit guard")
-    self.guardRebounds += 1
-    self.gSeq.append(arbiter.shapes[1].collision_type)
-    if self.guardRebounds > MAX_WHITE_GUARD_REBOUNDS and self.redRebounds == 0:
-      self.die()
-      arbiter.process_collision = False
-      return False
-    return True
-
-  def hitRed(self, arbiter, space, data):
-    # print("white hit red")
-
-    self.redRebounds += 1
-    if self.redRebounds > MAX_WHITE_RED_REBOUNDS:
-      self.die()
-      arbiter.process_collision = False
-      return False
-    self.score = 0
-    return True
+    else:
+      self.timeAlive += 1
 
   def draw(self):
-    super().draw()
-    if self.par.alive:
-      pygame.draw.line(self.screen, YELLOW, self.body.position, self.par.body.position)
+    whitePos = self.white.body.position
+    pygame.draw.circle(self.screen, WHITE, whitePos, self.white.rad)
+    if self.minDistRH > 0:
+      redPos = self.red.body.position
+      pygame.draw.circle(self.screen, RED, redPos, self.red.rad)
+      pygame.draw.line(self.screen, YELLOW, whitePos, redPos)
+
+  def whiteWasPocketed(self, arbiter, space, data):
+    arbiter.process_collision = False
+    self.wasFoul = True
+    self.die()
+
+  def whiteHitGuard(self, arbiter, space, data):
+    self.whiteGSeq.append(arbiter.shapes[1].collision_type)
+    if len(self.whiteGSeq) > MAX_WHITE_GUARD_REBOUNDS and self.minDistWR > 0:
+      self.die()
+
+  def whiteHitRed(self, arbiter, space, data):
+    self.minDistWR = 0
+
+  def redWasPocketed(self, arbiter, space, data):
+    arbiter.process_collision = False
+    self.minDistRH = 0
+    self.space.add_post_step_callback(self.removeSafely, self.red.shape)
 
   def die(self):
-    self.par.die()
-    super().die()
+    self.isLive = False
+    self.space.add_post_step_callback(self.removeSafely, self.white.shape, self.red.shape)
 
+  def removeSafely(self, *shapes):
+    for shape in shapes:
+      if shape in self.space.shapes:
+        self.space.remove(shape.body, shape)
+
+
+  
