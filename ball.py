@@ -1,6 +1,6 @@
 import pygame
 import pymunk
-from math import inf, cos, sin
+from math import cos, sin
 from constants import *
 
 MAX_WHITE_GUARD_REBOUNDS = 2
@@ -36,6 +36,9 @@ class DynamicBall():
     space.add(self.body, self.shape)
     self.alive = True
 
+  def setPos(self, newPos):
+    self.pos = newPos
+
 
 class SolutionBallPair():
   def __init__(self, space, screen, maxTimeAlive, wPos, wID, wVelPolar, rPos, rID):
@@ -68,12 +71,12 @@ class SolutionBallPair():
     if self.redAlive:
       redPos = self.red.body.position
       pygame.draw.circle(self.screen, GREEN, redPos, self.red.rad)
-      # pygame.draw.line(self.screen, YELLOW, whitePos, redPos)
+      pygame.draw.line(self.screen, YELLOW, whitePos, redPos)
 
   def whiteWasPocketed(self, arbiter, space, data):
-      arbiter.process_collision = False
-      self.wasFoul = True
-      self.die()
+    arbiter.process_collision = False
+    self.wasFoul = True
+    self.die()
 
   def redWasPocketed(self, arbiter, space, data):
     arbiter.process_collision = False
@@ -168,5 +171,6 @@ class BallPair():
       if shape in self.space.shapes:
         self.space.remove(shape.body, shape)
 
-
-  
+  def setPos(self, posW, posR):
+    self.white.setPos(posW)
+    self.red.setPos(posR)
