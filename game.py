@@ -6,7 +6,7 @@ from ball import Hole, BallPair, SolutionBallPair
 from guard import Guard
 from constants import *
 
-CONCURRENT_ATTEMPTS = 20
+CONCURRENT_ATTEMPTS = 30
 
 STEPS_PER_FRAME = 4
 STEP_CONST = 1 / 100
@@ -121,12 +121,13 @@ class Game():
       if event.type == pygame.KEYDOWN:
         if event.key == pygame.K_SPACE:
           self.paused = not self.paused
-          self.showDebug()
         elif event.key == pygame.K_r:
           offset = HOLES_OFFSET + HOLES_RADIUS
           self.wPos = ( randrange(offset, self.size[0] - offset), randrange(offset, self.size[1] - offset) )
           self.rPos = ( randrange(offset, self.size[0] - offset), randrange(offset, self.size[1] - offset) )
           self.reset()
+        elif event.key == pygame.K_i:
+          self.showDebug()
   
   def respawnAndMutate(self, ballPair):
     score = 999999 if ballPair.wasFoul else (1000 * ballPair.minDistWR + ballPair.minDistRH)
