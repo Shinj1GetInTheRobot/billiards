@@ -6,7 +6,10 @@ from ball import Hole, BallPair, SolutionBallPair
 from guard import Guard
 from constants import *
 
-CONCURRENT_ATTEMPTS = 1
+CONCURRENT_ATTEMPTS = 20
+
+STEPS_PER_FRAME = 4
+STEP_CONST = 1 / 100
 
 WIDTH = 960
 HEIGHT = 480
@@ -51,6 +54,8 @@ class Game():
       idR = idW + CONCURRENT_ATTEMPTS
 
       wVelPolar = (INIT_W_SPEED, uniform(0, 2*pi))
+
+
       ballPair = BallPair(self.spaces[i], self.screen, NO_WR_T_ALIVE, self.wPos, idW, wVelPolar, self.rPos, idR, self.holesCoords)
       self.ballPairs.append(ballPair)
       
@@ -74,6 +79,8 @@ class Game():
 
     if initialised:
       for ballPair in self.ballPairs:
+        if ballPair.isLive:
+          ballPair.die()
         ballPair.setPos(self.wPos, self.rPos)
         ballPair.reset((INIT_W_SPEED, uniform(0, 2*pi)), NO_WR_T_ALIVE, self.holesCoords)
 
@@ -87,7 +94,7 @@ class Game():
         self.screen.blit(background)
 
         for ballPair in self.ballPairs:
-          ballPair.space.step(1 / FPS)
+          stepBallPair(ballPair)
           if ballPair.isLive:
             ballPair.draw()
             ballPair.update(self.holesCoords)
@@ -95,7 +102,7 @@ class Game():
             self.respawnAndMutate(ballPair)
 
         for solutionPair in self.solutionBallPairs:
-          solutionPair.space.step(1 / FPS)
+          stepBallPair(solutionPair)
           if solutionPair.isLive:
             solutionPair.draw()
             solutionPair.update()
@@ -177,7 +184,7 @@ class Game():
     idW = 2 * (CONCURRENT_ATTEMPTS + len(self.solutionBallPairs)) + self.balls_ids_offset
     idR = idW + 1
     newSpace = self.baseSpace.copy()
-    solutionBallPair = SolutionBallPair(newSpace, self.screen, YES_WR_T_ALIVE, self.wPos, idW, solutionWVelPolar, self.rPos, idR)
+    solutionBallPair = SolutionBallPair(newSpace, self.screen, self.wPos, idW, solutionWVelPolar, self.rPos, idR)
     newSpace.on_collision(idW, HOLES_ID, begin=solutionBallPair.whiteWasPocketed)
     newSpace.on_collision(idR, HOLES_ID, begin=solutionBallPair.redWasPocketed)
     self.solutionBallPairs.append(solutionBallPair)
@@ -251,9 +258,10 @@ class Game():
 
 
   def showDebug(self):
+    print(f"wPos = {self.wPos}, rPos = {self.rPos}")
     print(f"gSeqs = {self.gSeqs}")
-    # print(f"topScores = {[round(s) for s in self.topScores]}")
-    # print(f"consNonImprov = {self.consecutiveNonImprovements}")
+    print(f"topScores = {[round(s) for s in self.topScores]}")
+    print(f"consNonImprov = {self.consecutiveNonImprovements}")
     print(f"lockedGSeqs = {self.lockedGSeqs}")
     print(f"Solution pairs:")
     for sol in self.solutionBallPairs:
@@ -264,7 +272,9 @@ class Game():
 def perturb(velocityPolar, var):
   return (velocityPolar[0], velocityPolar[1] + uniform(-var, var))
 
-
+def stepBallPair(ballPair):
+    for _ in range(STEPS_PER_FRAME):
+      ballPair.space.step(STEP_CONST)
 
 
 if __name__ == "__main__":

@@ -41,11 +41,11 @@ class DynamicBall():
 
 
 class SolutionBallPair():
-  def __init__(self, space, screen, maxTimeAlive, wPos, wID, wVelPolar, rPos, rID):
+  def __init__(self, space, screen, wPos, wID, wVelPolar, rPos, rID):
     self.space = space
     self.screen = screen
     self.whiteVelPolar = wVelPolar
-    self.maxTimeAlive = maxTimeAlive
+    self.maxTimeAlive = YES_WR_T_ALIVE
     self.red = DynamicBall(space, rPos, (0,0), rID)
     self.white = DynamicBall(space, wPos, wVelPolar, wID)
     self.isLive = True
@@ -160,6 +160,7 @@ class BallPair():
   def redWasPocketed(self, arbiter, space, data):
     arbiter.process_collision = False
     self.minDistRH = 0
+    self.maxTimeAlive = YES_WR_T_ALIVE
     self.space.add_post_step_callback(self.removeSafely, self.red.shape)
 
   def die(self):
